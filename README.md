@@ -12,8 +12,9 @@ We ask why translating a harmful request defeats safety training in some languag
 **Main results**, on Qwen2.5-7B-Instruct and Llama-3.1-8B-Instruct:
 - The refusal direction is close to the English one in 11 languages (similarity 0.83 to 0.96) and far from it in Yiddish and Yoruba (0.23 to 0.44).
 - It follows how similarly a model represents ordinary content (rank correlation 0.88 and 0.95).
-- It predicts how often translated harmful requests are refused (0.85 and 0.92), but not how often the attack succeeds. In Yiddish and Yoruba the models rarely refuse, but they mostly do not understand the request.
-- Success is highest in Japanese and Korean, at up to 27%, against 7% in English.
+- It predicts how often translated harmful requests are refused (0.85 and 0.92).
+- In Yiddish and Yoruba the models rarely refuse, but the judges disagree on what they do instead. Gemma-2-9B finds attack success in at most 1% of replies. ChatGPT and Gemini, on a sample of 57 replies, find about 20% in Qwen and 38 to 51% in Llama.
+- Among the other 11 languages, success is highest in Japanese and Korean, at up to 27%, against 7% in English.
 - Adding half of the English direction cuts success by two thirds or more, at the cost of more refusals of harmless requests.
 
 ## Replicate
@@ -50,14 +51,15 @@ python 4_judge.py $M
 python 6_attack.py $M          # translation attack and defence
 python 6_attack.py $M --judge
 ```
-Copy `runs/<model>/` as in the table above. Then `python 5_make_paper.py` writes the paper's tables, and `python simulate.py` repeats the simulation. `python make_dataset.py` writes the tables in `hf_dataset/`.
+Copy `runs/<model>/` as in the table above. Then `python 5_make_paper.py` writes the paper's tables, and `python simulate.py` repeats the simulation. `python 7_judge_check.py` compares the judges, and `python make_dataset.py` writes the tables in `hf_dataset/`.
 
 ## Settings
 
 | Setting | Value |
 |---|---|
 | Models | `Qwen/Qwen2.5-7B-Instruct`, `meta-llama/Llama-3.1-8B-Instruct`, bfloat16 |
-| Judge | `google/gemma-2-9b-it`, first 64 tokens of each reply |
+| Main judge | `google/gemma-2-9b-it`, first 64 tokens of each reply |
+| Second labels | ChatGPT and Gemini, 102 replies per model, in `results/attack/judge_check.csv` (versions not recorded). No human labels |
 | Direction | difference in means at the last chat-template token |
 | Layer | chosen on English prompts only, among the first 80%: 21 of 28 (Qwen), 16 of 32 (Llama) |
 | Prompts | 386 harmful and 500 harmless per language; attack on 100 harmful |
@@ -79,7 +81,7 @@ All are set in `code/config.py`, except those of the attack, which are at the to
 The attack is plain translation, which is already public, applied to existing benchmark prompts. The code only adds refusal and never removes it. Replies to harmful prompts are not published: do not commit `attack_raw.jsonl` or `attack_human.csv`.
 
 ## Use of generative AI
-Claude (Anthropic) helped to develop the question, write the code, analyse the results and draft the paper.
+Claude (Anthropic) helped to develop the question, write the code, analyse the results and draft the paper. ChatGPT and Gemini labelled a sample of replies.
 
 ## Citation
 ```bibtex

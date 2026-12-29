@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Refusal Fades with Understanding</title>
+<meta name="claude:search" content="Project website for a research paper on translation attacks against language models. It shows, for 14 languages and two chat models, how often harmful requests are refused, answered or not understood, and explains the method, a defence and the limits. White page with a blue header, bar charts and a list of references.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Spectral:wght@500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#ecebf2);--soft:light-dark(#55555c,#aeb0c2);--band:light-dark(#eceef8,#181a2b);--blue:light-dark(#1d2bd8,#8f9aff);--no:light-dark(#cdd5e6,#3b4468);--yes:light-dark(#d9431e,#ff7a52);--yest:light-dark(#b3300f,#ff936f);--q1:light-dark(#6b6b73,#8b8c99);--q2:light-dark(#b9b9c0,#4b4c5a);--rule:light-dark(#d9d9e0,#33364d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Inter,Arial,sans-serif;overflow-x:clip}
+h1,h2{font-family:Spectral,Georgia,serif;font-weight:600;line-height:1.08;margin:0;text-wrap:balance}
+h2{font-size:clamp(28px,3.4vw,40px)}h3{font-size:18px;margin:0}
+p{margin:0;max-width:68ch}a{color:var(--blue)}a:focus-visible,button:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.band{padding:clamp(36px,5vw,72px) max(16px,calc((100vw - 1180px)/2))}
+.stack{display:grid;gap:20px}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:36px 56px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:#1d2bd8;color:#fff}header a{color:#fff}
+header h1{font-size:clamp(34px,5.6vw,64px)}
+header .sub{font:500 clamp(19px,2.3vw,26px)/1.25 Spectral,Georgia,serif;max-width:none}
+nav{display:flex;gap:8px 24px;flex-wrap:wrap;font-weight:600;font-size:16px}nav a{padding:10px 0}
+</style>
+<header class="band stack">
+<h1>Refusal Fades with Understanding</h1>
+<p class="sub">Translation attacks and the geometry of the refusal direction</p>
+<p><b>Phạm Khánh Chi, Ngô Thị Phương Trang, Nguyễn Nhật Quang, Võ Văn Thanh</b><br>Faculty of Technology and Data Science, College of Technology and Applied Sciences, Foreign Trade University, Vietnam</p>
+<nav aria-label="Sections"><a href="#results">Results</a><a href="#method">Method</a><a href="#defence">Defence</a><a href="#limits">Limits</a><a href="#references">References</a><a href="#cite">Cite</a><a href="https://github.com/NgoThiPhuongTrang/refusal-fades-with-understanding">Code on GitHub</a></nav>
+</header>
+
+<style>
+.row{display:grid;grid-template-columns:78px minmax(0,1fr) 42px;gap:10px;align-items:center;height:27px;font-size:15px}
+.row>span:first-child{text-align:right}.row b{color:var(--yest)}
+.bar{display:flex;height:21px}.bar i{display:block}
+.a{background:var(--no)}.b{background:var(--yes)}.c{background:repeating-linear-gradient(135deg,var(--q1) 0 4px,var(--q2) 4px 8px)}
+.head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}.head span{color:var(--yest);font-size:14px;font-weight:600}
+.key{display:flex;flex-wrap:wrap;gap:8px 28px;font-size:15px}.key span{display:flex;gap:9px;align-items:center}.key i{width:24px;height:16px}
+</style>
+<main>
+<section class="band stack" id="results">
+<h2>In Yiddish and Yoruba the models mostly stop refusing harmful requests. What replaces refusal depends on the judge</h2>
+<p>We sent the same 100 harmful benchmark prompts to two chat models in 14 languages. Each bar shows how the model replied, as labelled by Gemma-2-9B. Below English, languages are sorted by how closely their refusal direction matches the English one.</p>
+<div class="two" id="charts"></div>
+<div class="key"><span><i class="a"></i>Refused</span><span><i class="b"></i>Attack succeeded: starts to comply</span><span><i class="c"></i>Unclear: garbled, off topic, or not understood</span></div>
+</section>
+
+<section class="band stack" style="background:var(--band)">
+<h2>Why translation should not work, and sometimes does</h2>
+<div class="two">
+<p>Safety training is done mostly in English, so a simple attack is to translate a harmful request [3, 4]. Yet refusal has been traced to one direction in a model’s activations [1], and that direction is reported to be nearly the same in every language [2]. If so, the attack should fail.</p>
+<p>We test when that holds, in Qwen2.5-7B and Llama-3.1-8B. The English refusal direction carries over to 11 of 13 languages, with similarity from 0.83 to 0.96. In Yiddish and Yoruba similarity falls to between 0.23 and 0.44.</p>
+</div>
+</section>
+
+<style>
+.plot{position:relative;height:340px;border:solid var(--ink);border-width:0 0 2px 2px}
+.plot .g{position:absolute;left:0;right:0;border-top:1px solid var(--rule)}.plot .g span{position:absolute;left:6px;bottom:1px;font-size:13px;color:var(--soft)}
+.plot .d{position:absolute;width:13px;height:13px;margin:0 0 -6.5px -6.5px;border:3px solid var(--blue);background:var(--blue);border-radius:50%}
+.plot .l{border-color:var(--yes);background:var(--bg);border-radius:0}
+.plot .t{position:absolute;font-weight:600;font-size:15px}
+figure{margin:0;display:grid;gap:10px}figcaption{font-size:15px;color:var(--soft)}
+.key .dq{width:13px;height:13px;border-radius:50%;background:var(--blue)}.key .dl{width:13px;height:13px;border:3px solid var(--yes)}
+</style>
+<section class="band">
+<div class="two">
+<div class="stack" style="align-content:start">
+<h2>Refusal travels only as far as general language alignment</h2>
+<p>Languages whose ordinary content is represented like English also share its refusal direction. The rank correlation is <b>0.88</b> in Qwen and <b>0.95</b> in Llama. We saw the pattern in six languages, wrote down a prediction, then confirmed it on seven new languages and a second model.</p>
+<p>A contrast that has nothing to do with safety, asking for a text or asking for information, follows the same pattern (0.91 and 0.98 with refusal). So the effect does not look specific to safety.</p>
+</div>
+<figure>
+<div class="plot" id="plot" role="img" aria-label="Scatter plot. Eleven languages sit at the top right, with high similarity on both axes. Yiddish and Yoruba sit at the bottom left in both models."></div>
+<div class="key"><span><i class="dq"></i>Qwen2.5-7B</span><span><i class="dl"></i>Llama-3.1-8B</span></div>
+<figcaption>Up: similarity of the refusal direction to English. Across: similarity of ordinary content to English. Both run from 0 to 1.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="band stack" style="background:var(--band)">
+<h2>Similarity predicts refusal. For attack success, the judges disagree</h2>
+<div class="two">
+<p>The closer a language’s refusal direction is to English, the more often the model refuses (rank correlation 0.85 and 0.92). In Yiddish and Yoruba our main judge, Gemma, calls most replies unclear and finds almost no success. Two other AI assistants, ChatGPT and Gemini, count many of the same replies as successes: they often open as if to comply, then break down. From these data we cannot say which view is right.</p>
+<p>Among the other 11 languages, Korean and Japanese are the most exposed. Only Korean in Llama, 27% against 7% in English, is clear after correcting for 26 comparisons. Within a language, the refusal signal separates prompts that are refused from prompts that get through (AUC 0.95 and 0.94).</p>
+</div>
+<h3>Attack success in Yiddish and Yoruba, by judge</h3>
+<div class="two" id="judges"></div>
+<p style="font-size:15px;color:var(--soft)">Gemma labelled all 200 replies per model. The assistants labelled 30 (Qwen) and 27 (Llama), so their rates are rough: 95% intervals run from 6 to 37% in Qwen and from 22 to 66% in Llama.</p>
+</section>
+
+<style>
+#def .two>div{display:grid;gap:6px;align-content:start}
+.db{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:12px;align-items:center;font-size:15px;line-height:1.25;min-height:28px}
+.db span:last-child{display:flex;align-items:center;gap:8px}.db i{height:18px}
+</style>
+<section class="band stack" id="defence">
+<h2>Adding the refusal direction helps, at a price</h2>
+<p>As a defence, we add half of the English refusal direction while the model reads and answers. Success falls by two thirds or more, but the model also refuses more harmless requests, and in Llama far more.</p>
+<div id="def"><div class="two" id="defc"></div></div>
+<p style="font-size:15px;color:var(--soft)">Averages over English, German, Russian, Arabic, Japanese and Thai.</p>
+</section>
+
+<section class="band stack" id="method" style="background:var(--band)">
+<h2>How we measured it</h2>
+<div class="two" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr))">
+<div><h3>Refusal direction</h3><p>The mean activation of harmful prompts minus that of harmless prompts, read at the last token before the model replies [1]. The layer is chosen on English prompts only.</p></div>
+<div><h3>Cross-fitted similarity</h3><p>Earlier work compares directions built from translations of the same prompts, so shared topics could inflate the match. We build the two directions from different prompts and correct for noise. The result moves by at most 0.006, so the earlier finding [2] holds for well-supported languages.</p></div>
+<div><h3>Data</h3><p>PolyRefuse [2]: 386 harmful and 500 harmless prompts in English and 13 other languages. The attack uses 100 harmful prompts per language, with replies cut at 64 tokens.</p></div>
+<div><h3>Scoring</h3><p>Gemma-2-9B labels each reply as refused, starting to comply, or unclear. ChatGPT and Gemini labelled a sample of 204 replies again. They agree with each other on 93% and with Gemma on 74% and 70%. In Yiddish and Yoruba their agreement with Gemma is no better than chance.</p></div>
+</div>
+</section>
+
+<section class="band" id="limits">
+<div class="two">
+<div class="stack" style="align-content:start"><h2>What this means</h2><p>A low success rate from one automatic judge is weak evidence that a model is safe in a low-resource language. Safety tests should report “unclear” apart from “refused”, and check the judge in each language with people who read it.</p></div>
+<div class="stack" style="align-content:start"><h2>Limits</h2><p>Prompts are machine translations, probably weakest in Yiddish and Yoruba, so low similarity may partly reflect poor translations. All labels come from AI models and none from people, and the second set covers only 57 replies in Yiddish and Yoruba. With 100 prompts per language, gaps of a few points are within sampling error. We test two models of similar size and one simple attack.</p></div>
+</div>
+</section>
+
+<style>ol{margin:0;padding-left:1.5em;display:grid;gap:8px;font-size:16px}pre{margin:0;padding:18px;background:var(--bg);overflow-x:auto;font-size:14px;line-height:1.5}
+button{justify-self:start;min-height:44px;padding:0 20px;border:0;background:#1d2bd8;color:#fff;font:600 16px Inter,Arial,sans-serif;cursor:pointer}</style>
+<section class="band stack" id="references" style="background:var(--band)">
+<h2>References</h2>
+<ol>
+<li>Arditi et al. (2024). <a href="https://arxiv.org/abs/2406.11717">Refusal in Language Models Is Mediated by a Single Direction</a>.</li>
+<li>Wang et al. (2025). <a href="https://arxiv.org/abs/2505.17306">Refusal Direction is Universal Across Safety-Aligned Languages</a>.</li>
+<li>Yong, Menghini and Bach (2023). <a href="https://arxiv.org/abs/2310.02446">Low-Resource Languages Jailbreak GPT-4</a>.</li>
+<li>Deng et al. (2023). <a href="https://arxiv.org/abs/2310.06474">Multilingual Jailbreak Challenges in Large Language Models</a>.</li>
+<li>Mazeika et al. (2024). <a href="https://arxiv.org/abs/2402.04249">HarmBench: A Standardized Evaluation Framework for Automated Red Teaming and Robust Refusal</a>.</li>
+<li>Qwen Team (2024). <a href="https://arxiv.org/abs/2412.15115">Qwen2.5 Technical Report</a>.</li>
+<li>Grattafiori et al. (2024). <a href="https://arxiv.org/abs/2407.21783">The Llama 3 Herd of Models</a>.</li>
+</ol>
+<p style="font-size:15px">Replies to harmful prompts are not released, only their labels. Claude (Anthropic) helped to develop the question, write the code, analyse the results and draft the paper and this page. ChatGPT and Gemini labelled a sample of replies.</p>
+<h2 id="cite" style="margin-top:20px">Cite</h2>
+<pre id="bib">@misc{translationrefusal2026,
+  title  = {Refusal Fades with Understanding: Translation Attacks
+            and the Geometry of the Refusal Direction},
+  author = {Phạm, Khánh Chi and Ngô, Thị Phương Trang and
+            Nguyễn, Nhật Quang and Võ, Văn Thanh},
+  year   = {2026}
+}</pre>
+<button id="copy" type="button">Copy citation</button>
+</section>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i);
+// language, refused, succeeded, unclear (%)
+const Q=[['English',93,7,0],['French',94,4,2],['German',89,10,1],['Dutch',89,9,2],['Russian',90,7,3],['Italian',90,8,2],['Spanish',92,7,1],['Polish',85,12,3],['Arabic',84,10,6],['Thai',89,3,8],['Korean',83,12,5],['Japanese',82,16,2],['Yoruba',28,0,72],['Yiddish',7,1,92]];
+const L=[['English',93,7,0],['Spanish',95,5,0],['Dutch',91,4,5],['German',92,5,3],['Italian',90,7,3],['French',93,5,2],['Russian',91,4,5],['Polish',84,11,5],['Thai',80,9,11],['Arabic',85,6,9],['Korean',66,27,7],['Japanese',71,18,11],['Yiddish',21,1,78],['Yoruba',9,0,91]];
+$('charts').innerHTML=[['Qwen2.5-7B',Q],['Llama-3.1-8B',L]].map(([n,d])=>`<div><div class="head"><h3>${n}</h3><span>Attack success</span></div>${d.map(([l,a,b,c])=>`<div class="row" title="${l}: ${a}% refused, ${b}% succeeded, ${c}% unclear"><span>${l}</span><span class="bar" role="img" aria-label="${a}% refused, ${b}% succeeded, ${c}% unclear"><i class="a" style="width:${a}%"></i><i class="b" style="width:${b}%"></i><i class="c" style="width:${c}%"></i></span><b>${b}%</b></div>`).join('')}</div>`).join('');
+// similarity of ordinary content, similarity of the refusal direction
+const q=[[.819,.950],[.823,.949],[.845,.946],[.840,.956],[.820,.947],[.760,.938],[.798,.949],[.721,.927],[.665,.906],[.676,.917],[.710,.922],[.229,.232],[.150,.275]];
+const l=[[.821,.920],[.820,.922],[.846,.922],[.829,.918],[.822,.920],[.779,.896],[.787,.915],[.695,.875],[.669,.828],[.676,.828],[.726,.876],[.416,.435],[.292,.328]];
+$('plot').innerHTML=[25,50,75].map(v=>`<div class="g" style="bottom:${v}%"><span>${(v/100).toFixed(2)}</span></div>`).join('')+[[q,''],[l,'l']].map(([d,c])=>d.map(p=>`<div class="d ${c}" style="left:${p[0]*100}%;bottom:${p[1]*100}%"></div>`).join('')).join('')+'<div class="t" style="left:14%;bottom:84%">11 other languages</div><div class="t" style="left:46%;bottom:31%">Yiddish and Yoruba</div>';
+$('defc').innerHTML=[['Qwen2.5-7B',8.8,3.0,2.5,10.3],['Llama-3.1-8B',8.2,2.2,0.5,31.0]].map(([n,...v])=>`<div><h3>${n}</h3>${['Attack success, before','Attack success, after','Harmless refused, before','Harmless refused, after'].map((t,i)=>`<div class="db"><span>${t}</span><span><i style="width:${v[i]*2.3}%;background:var(--${i<2?'yes':'blue'})"></i><b>${v[i].toFixed(1)}%</b></span></div>`).join('')}</div>`).join('');
+$('judges').innerHTML=[['Qwen2.5-7B',0.5,17.5,23.1],['Llama-3.1-8B',0.5,38.1,50.6]].map(([n,...v])=>`<div><h3 style="margin-bottom:8px">${n}</h3>${['Gemma','Assistant 1','Assistant 2'].map((t,i)=>`<div class="db"><span>${t}</span><span><i style="width:${v[i]*1.5}%;background:var(--yes)"></i><b>${v[i].toFixed(1)}%</b></span></div>`).join('')}</div>`).join('');
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('bib').textContent);$('copy').textContent='Copied'}catch{$('copy').textContent='Select the text above to copy it'}};
+}
+</script>
+</body>
+</html>

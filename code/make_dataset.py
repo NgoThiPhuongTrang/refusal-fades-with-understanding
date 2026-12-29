@@ -22,4 +22,4 @@ for m in ("qwen", "llama"):
         for name, k in (("refusal_crossfit", "crossfit"), ("refusal_usual_cosine", "naive"), ("ordinary_content", "null"), ("produce_vs_inform", "control")):
             row[name] = round(p[k]["est"], 4); row[name + "_se"] = round(p[k]["se"], 4)
         similarity.append(row)
-write("attack_labels", labels); write("attack_summary", summary); write("similarity_to_english", similarity)
+write("judge_check", list(csv.DictReader(open(f"{R}/results/attack/judge_check.csv")))); write("attack_labels", labels); write("attack_summary", summary); write("similarity_to_english", similarity)
