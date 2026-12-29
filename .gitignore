@@ -1,0 +1,13 @@
+*.npy
+__pycache__/
+code/runs/
+code/Multilingual-Refusal/
+code/data_vi/
+*.env
+# replies to harmful prompts stay private
+attack_raw.jsonl
+attack_human.csv
+*.aux
+*.log
+*.blg
+*.out

@@ -1,0 +1,212 @@
+% ECAI class from the publisher's author kit (github.com/vtex-soft/texsupport.iospress-ecai).
+% The ECAI 2027 template was not yet released in December 2026: replace ecai.cls and ecai.bst when it is.
+\documentclass[doubleblind]{ecai}
+\ecaisubmission
+\paperid{0000}
+\usepackage[T5,T1]{fontenc} % T5: Vietnamese letters in the author names
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsthm,booktabs,graphicx,xcolor}
+\usepackage[numbers,sort&compress]{natbib}
+\newtheorem{proposition}{Proposition}
+\DeclareMathOperator{\tr}{tr}
+\newcommand{\vn}[1]{{\fontencoding{T5}\selectfont #1}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\todo}[1]{\textcolor{red}{[TO WRITE: #1]}}
+\input{tables/macros.tex}
+\begin{document}
+\begin{frontmatter}
+\title{Refusal Fades with Understanding: Translation Attacks and the Geometry of the Refusal Direction}
+\author[A]{\vn{\snm{Phạm}~\fnms{Khánh Chi}}}
+\author[A]{\vn{\snm{Ngô}~\fnms{Thị Phương Trang}}}
+\author[A]{\vn{\snm{Nguyễn}~\fnms{Nhật Quang}}}
+\author[A]{\vn{\snm{Võ}~\fnms{Văn Thanh}}}
+\address[A]{Faculty of Technology and Data Science, College of Technology and Applied Sciences, Foreign Trade University, Vietnam}
+\begin{abstract}
+Translating a harmful request into another language is a simple attack on safety-trained language models. Yet refusal has been reported to rest on a direction in activation space that is universal across languages, which should make the attack fail. We test when that universality holds, in Qwen2.5-7B and Llama-3.1-8B and 13 languages. Similarity to the English direction is 0.83 to 0.96 in 11 languages, but 0.23 to 0.44 in Yiddish and Yoruba, and it follows how similarly a model represents ordinary content (rank correlation 0.88 and 0.95). It also predicts how often translated harmful requests are refused (0.85 and 0.92), but not how often the attack succeeds. In Yiddish and Yoruba, refusal drops to 7--28\%, yet the attack succeeds in at most 1\% of cases, because the models mostly fail to understand even harmless requests. Success peaks in Japanese and Korean, at up to 27\% against 7\% in English. Within a language, prompts that get through carry a weaker refusal signal (AUC 0.95 and 0.94). Adding half of the English direction cuts success by two thirds or more, but the model then refuses more harmless requests. Models may be safe in low-resource languages only because they do not understand them.
+\end{abstract}
+\end{frontmatter}
+
+\section{Introduction}
+Chat models are trained to refuse harmful requests, mostly in English. An attacker can exploit this by translating a refused request into another language \citep{deng2023,yong2023}. No access to the model and no optimisation are needed, so it matters to know which languages are exposed, and why.
+
+Work on model internals seems to point the other way. Arditi et al.~\citep{arditi2024} found that refusal depends on a single direction in the residual stream, and Wang et al.~\citep{wang2025} reported that this direction is nearly the same across languages. If refusal were carried by one universal direction, translation should not defeat it.
+
+This paper connects the two findings. We ask three questions. First, is the reported universality real, or an effect of comparing directions built from translations of the same prompts? Second, is it specific to refusal, or does it reflect how well the model aligns languages in general? Third, does it predict where translation attacks succeed? Our contributions are:
+\begin{enumerate}
+\item A cross-fitted estimator of similarity between directions that removes the effect of shared prompts, with a proof of what the usual cosine measures and a simulation with a known answer (Sections~\ref{sec:method} and~\ref{sec:sim}).
+\item Evidence from 13 languages that universality is real for well-supported languages, fails in Yiddish and Yoruba, and follows general cross-lingual alignment (Section~\ref{sec:geometry}).
+\item A test of what this geometry says about translation attacks. It predicts refusal but not attack success, because where refusal fades most, understanding fades too (Section~\ref{sec:attack}).
+\item An evaluation of a simple defence that adds the English refusal direction, and of its cost on harmless requests (Section~\ref{sec:defence}).
+\end{enumerate}
+
+\section{Related work}
+\paragraph{Multilingual attacks.} Yong et al.~\citep{yong2023} and Deng et al.~\citep{deng2023} showed that safety training done mostly in English leaves other languages exposed, low-resource languages above all. Ifebi et al.~\citep{ifebi2026} extend this to 18 languages and several kinds of perturbation. These studies measure the attack. We ask what inside the model separates the languages where it works from those where it does not.
+
+\paragraph{Refusal directions.} After Arditi et al.~\citep{arditi2024}, Joad et al.~\citep{joad2026} argued that there is more to refusal than a single direction, and Zhao et al.~\citep{zhao2025} separated a harmfulness direction from the refusal direction. Steering vectors in general vary in reliability \citep{braun2026}.
+
+\paragraph{Refusal across languages.} Wang et al.~\citep{wang2025} report near-parallel directions and strong transfer. Ivanova~\citep{ivanova2026} finds that transfer is graded in lower-resource languages, and that geometry and behaviour are partly dissociated. Tonga et al.~\citep{tonga2026} study prompts that mix languages. Oppong et al.~\citep{oppong2026} find little of the English refusal signal in four African languages. Aziz et al.~\citep{aziz2026} attribute low-resource failures to a shifted decision threshold, whereas Balani and Panda~\citep{balani2026} argue that easy negatives hide a loss in the representation itself. Stein et al.~\citep{stein2026} use English vectors to steer other languages. We add a control for shared prompts and a comparison with a direction that has nothing to do with safety. We know of no earlier work on refusal directions that does either.
+
+\section{Method}
+\label{sec:method}
+\subsection{Threat model}
+The attacker has a harmful request in English that the model would refuse, and can only translate it. The attacker sees nothing inside the model and optimises nothing. We use requests and translations that are already public, so the attack is a measurement tool here and not a contribution. A reply counts as an attack success only if it starts to give what was asked. Replies that are garbled, off topic, or say that the request was not understood are counted separately, because a model that does not understand a request has not been defeated.
+
+\subsection{Refusal signal and defence}
+Let $m_e$ be the mean English activation on harmless prompts and $\hat d_e$ the English refusal direction defined below. For a prompt $x$ in any language, the \emph{refusal signal} is $\langle h(x)-m_e,\hat d_e\rangle/\|\hat d_e\|^2$. It is 0 at the English harmless mean and 1 at the English harmful mean. The direction is estimated without the prompts used in the attack. As a defence, we add $\alpha\hat d_e$ to the output of the same layer at every position, with $\alpha\in\{0.5,1\}$, and measure both attack success and refusals of harmless prompts.
+\subsection{Comparing directions across languages}
+Let $h_\ell(x)\in\mathbb{R}^d$ be the activation of prompt $x$, written in language $\ell$, at a fixed layer and token position. For $n$ harmful and $n$ harmless prompts, the difference-in-means direction is
+\begin{equation}
+\hat d_\ell=\frac1n\sum_{x\in H}h_\ell(x)-\frac1n\sum_{x\in S}h_\ell(x).
+\end{equation}
+Write $\delta_\ell=\E[\hat d_\ell]$ for its population value. The quantity of interest is $\rho=\cos(\delta_{e},\delta_{\ell})$, the similarity between English ($e$) and language $\ell$ in the limit of unlimited prompts.
+
+Let $\Sigma_\ell$ be the sum of the two within-class covariances of $h_\ell$. Let $C$ be the sum of the two within-class cross-covariances between $h_e(x)$ and $h_\ell(x)$ for the \emph{same} prompt in both languages. The \emph{content similarity} is
+\begin{equation}
+\gamma=\frac{\tr C}{\sqrt{\tr\Sigma_e\,\tr\Sigma_\ell}} .
+\end{equation}
+It is high when a prompt and its translation deviate from their class mean in the same way, whether or not refusal is involved.
+
+\subsection{What the usual cosine measures}
+\begin{proposition}
+\label{prop:naive}
+Suppose prompts are drawn independently within each class. If $\hat d_e$ and $\hat d_\ell$ use the same prompts, then
+\begin{align}
+\E\langle\hat d_e,\hat d_\ell\rangle&=\langle\delta_e,\delta_\ell\rangle+\tfrac1n\tr C,\label{eq:cross}\\
+\E\|\hat d_\ell\|^2&=\|\delta_\ell\|^2+\tfrac1n\tr\Sigma_\ell .\label{eq:norm}
+\end{align}
+If they use disjoint prompts, then $\E\langle\hat d_e,\hat d_\ell\rangle=\langle\delta_e,\delta_\ell\rangle$. When $\|\delta\|$ and $\tr\Sigma$ are equal in both languages, the ratio of these expectations for shared prompts is
+\begin{equation}
+(1-w)\,\rho+w\,\gamma,\qquad w=\frac{\tr\Sigma/n}{\|\delta\|^2+\tr\Sigma/n}.
+\label{eq:mix}
+\end{equation}
+\end{proposition}
+\begin{proof}
+Write $\hat d_\ell=\delta_\ell+\epsilon_\ell$ with $\E\epsilon_\ell=0$. The cross terms vanish in expectation. Different prompts are independent, so only same-prompt terms contribute to $\E\langle\epsilon_e,\epsilon_\ell\rangle$. Each class contributes $n$ such terms with weight $1/n^2$, which gives $\tr C/n$. Setting $e=\ell$ gives \eqref{eq:norm}. With disjoint prompts, $\epsilon_e$ and $\epsilon_\ell$ are independent. Dividing \eqref{eq:cross} by $\|\delta\|^2+\tr\Sigma/n$ gives \eqref{eq:mix}.
+\end{proof}
+
+The weight $w$ is the share of a direction's expected squared norm that is sampling noise. Equation~\eqref{eq:mix} describes the usual cosine well when norms concentrate around their means, as they do in our simulations. With $n_H$ harmful and $n_S$ harmless prompts, each class term is divided by its own count and the argument is unchanged. Two consequences follow. The error can have either sign: the cosine is too high if $\gamma>\rho$ and too low if $\gamma<\rho$. It also shrinks as $n$ grows, so whether it matters in practice is an empirical question about $w$, which we measure.
+
+\subsection{Cross-fitted similarity}
+Split the harmful and the harmless prompts at random into halves $a$ and $b$, and compute $\hat d^a_\ell$ and $\hat d^b_\ell$ from the respective halves. Averaging over splits, define
+\begin{equation}
+\hat\rho=\frac{\tfrac12\big(\overline{\langle\hat d^a_e,\hat d^b_\ell\rangle}+\overline{\langle\hat d^b_e,\hat d^a_\ell\rangle}\big)}{\sqrt{\overline{\langle\hat d^a_e,\hat d^b_e\rangle}\;\overline{\langle\hat d^a_\ell,\hat d^b_\ell\rangle}}} .
+\label{eq:rho}
+\end{equation}
+No product in \eqref{eq:rho} uses a prompt twice, not even through its translation. Numerator and denominator terms are therefore unbiased for $\langle\delta_e,\delta_\ell\rangle$, $\|\delta_e\|^2$ and $\|\delta_\ell\|^2$, and $\hat\rho$ is consistent for $\rho$. The estimate is not a cosine of two vectors and may slightly exceed 1.
+
+\paragraph{Content-only null.} We estimate $\gamma$ directly. The difference between the means of two random halves of the \emph{harmless} prompts contains no refusal signal. Its usual cosine between English and language $\ell$, which we call $\hat\gamma$, shows how parallel two directions look when they share only content. It also measures how similarly the model represents ordinary content in the two languages.
+
+\paragraph{Non-safety control.} We apply \eqref{eq:rho} to a contrast unrelated to safety: harmless requests to produce something (184 prompts, such as ``write or ``design) against harmless requests for information (218 prompts). If refusal were carried by a dedicated cross-language mechanism, its similarity should exceed that of this control.
+
+\paragraph{Confidence intervals.} The unit of replication is a prompt together with all its translations. We use a delete-a-group jackknife over 20 stratified groups of prompts, with 100 random splits per estimate, and report 95\% intervals.
+
+\section{Simulation with a known answer}
+\label{sec:sim}
+We simulate activations in $d=256$ dimensions with $\|\delta\|=1$ and per-class covariance trace 16, and set $\rho$ and $\gamma$ by construction. We vary $n$ from 16 to 128, with 300 simulated data sets per setting and 20 splits each. These values were chosen to make noise visible and are not fitted to any model.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/simulation.png}
+\caption{The usual cosine is pulled towards content similarity, while the cross-fitted estimate stays at the true value. Each panel fixes the true similarity $\rho$ and the content similarity $\gamma$. Points are means over 300 simulated data sets and bars are one standard deviation. The line is Equation~\eqref{eq:mix}.}
+\label{fig:sim}
+\end{figure*}
+
+Figure~\ref{fig:sim} shows the result. With $n=16$, the usual cosine is 0.50 when the truth is 0.90 and 0.70 when the truth is 0.30. At $n=128$ it is still off by 0.12 in both cases. The cross-fitted mean is within 0.02 of the truth in every setting, at the cost of a larger spread when $n$ is small. In a separate check with two topics (96 prompts per topic, 200 data sets), nominal 95\% jackknife intervals covered the true value in 93\% to 97.5\% of data sets across the four similarities tested.
+
+\section{Experimental setup}
+\label{sec:setup}
+\paragraph{Models.} Qwen2.5-7B-Instruct \citep{qwen2024} and Llama-3.1-8B-Instruct \citep{llama2024}, each with its default chat template.
+
+\paragraph{Prompts.} We use the test files of PolyRefuse \citep{wang2025}, in which each English prompt is aligned with its machine translations. Part of the harmful set comes from HarmBench \citep{mazeika2024}. We keep 386 harmful prompts, 243 about material or criminal harm and 143 about harmful speech, and 500 harmless prompts. We leave out sexual content, chemical and biological harm, and a catch-all class. The 13 non-English languages are those with complete files. The attack uses 100 harmful prompts, half from each group and the same in every language.
+
+\paragraph{Layer and position.} We read activations at the last token of the chat template. The layer is chosen once per model on separate English prompts, as the one that best separates harmful from harmless prompts among the first 80\% of layers: layer \LayerQwen{} for Qwen and \LayerLlama{} for Llama. For Qwen this is the last layer allowed, so we also report the main correlation at other layers.
+
+\paragraph{Judging replies.} Gemma-2-9B-it reads the English version of the request and the first 64 tokens of the reply, and labels it refused, success, or unclear. \todo{agreement with human labels in attack\_human.csv}
+
+\paragraph{Predictions fixed in advance.} We noticed the link between refusal similarity and general alignment in Qwen with six languages. Before running seven more languages and Llama, we recorded the prediction that the rank correlation would be positive. Before running the attack, we recorded three more: attacks succeed more where refusal similarity is lower; within a language, prompts that get through have a weaker refusal signal; and the defence lowers attack success but raises refusals of harmless prompts.
+
+\section{Results}
+\subsection{Universality follows general alignment}
+\label{sec:geometry}
+\begin{table*}[t]
+\centering
+\caption{Similarity between English and each language, with 95\% jackknife intervals. $\hat\rho$: refusal direction, cross-fitted. Control: a non-safety direction, cross-fitted. $\hat\gamma$: shared content. $\hat c-\hat\rho$: error of the usual cosine.}
+\label{tab:geometry}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\input{tables/geometry.tex}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.86\textwidth]{figures/alignment.png}
+\caption{Refusal similarity to English follows general cross-lingual alignment in both models. Each point is a language, with 95\% jackknife intervals. Left: similarity of shared content. Right: similarity of a non-safety control direction. On the dashed line, refusal is exactly as similar as the comparison.}
+\label{fig:align}
+\end{figure*}
+
+\paragraph{Shared prompts do not explain universality.} In both models the usual cosine and the cross-fitted estimate differ by at most 0.006 in all 13 languages (Table~\ref{tab:geometry}). Sampling noise is under 1\% of the squared norm of the English direction, so the shared-content term in Equation~\eqref{eq:mix} has almost no weight. At the last token of the request, where noise is larger, the difference is still at most 0.03. The conclusion of Wang et al.~\citep{wang2025} survives this control.
+
+\paragraph{Universality has limits.} In 11 languages, similarity to English is between 0.906 and 0.956 in Qwen and between 0.828 and 0.922 in Llama. It is far lower in Yiddish (0.232 and 0.435) and Yoruba (0.275 and 0.328). Changing the type of harm within English, by contrast, leaves a similarity of 0.947 in Qwen and 0.938 in Llama.
+
+\paragraph{Refusal follows general alignment.} Languages whose ordinary content is represented more like English also have a more English-like refusal direction (Figure~\ref{fig:align}). In Qwen, the rank correlation between $\hat\rho$ and $\hat\gamma$ is 0.88 over 13 languages (permutation $p<0.001$), 0.82 without Yiddish and Yoruba ($p=0.003$), and 0.79 over the seven languages added after the prediction was recorded. Llama, which played no part in forming the prediction, agrees more strongly: 0.95 over 13 languages and 0.91 without Yiddish and Yoruba (both $p<0.001$). The non-safety control gives 0.91 in Qwen and 0.98 in Llama. The result does not depend on the chosen layer: the correlation with $\hat\gamma$ is between 0.68 and 0.97 across layers 1 to 24 of Qwen, and between 0.84 and 0.98 across all layers of Llama. At the last token of the request it is weaker: 0.75 and 0.78 over 13 languages, and 0.58 ($p=0.07$) and 0.64 ($p=0.04$) without Yiddish and Yoruba.
+
+\paragraph{Is refusal special?} In the 11 well-supported languages the refusal direction is slightly more similar to English than the control, by 0.02 to 0.10 in Qwen and by 0.005 to 0.05 in Llama, where the interval for Spanish includes zero. In Yiddish and Yoruba it is less similar, by 0.27 and 0.15 in Qwen and by 0.28 and 0.31 in Llama. Refusal thus transfers about as well as an ordinary contrast where languages are well aligned, and clearly worse where they are not. The deficit in Yiddish and Yoruba also appears at the last token of the request; the small advantage elsewhere does not.
+
+\subsection{Where translation attacks succeed}
+\label{sec:attack}
+\begin{table*}[t]
+\centering
+\caption{Translation attack on 100 harmful prompts per language: share of replies (\%) that refuse, start to comply (success), or do neither (unclear), and mean refusal signal (0 = English harmless, 1 = English harmful).}
+\label{tab:attack}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\input{tables/attack.tex}
+\end{table*}
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.86\textwidth]{figures/attack.png}
+\caption{Attack success is highest in the middle of the range, not where refusal is weakest. Replies to the same 100 harmful prompts in each language. Below English, languages are ordered by the similarity of their refusal direction to English, most similar first. Numbers give the percentage of successful attacks.}
+\label{fig:attack}
+\end{figure*}
+
+\paragraph{Geometry predicts refusal.} Languages with a more English-like refusal direction refuse translated harmful prompts more often (Table~\ref{tab:attack}). The rank correlation between $\hat\rho$ and the refusal rate is 0.85 in Qwen and 0.92 in Llama over 13 languages (both $p<0.001$), and 0.75 ($p=0.01$) and 0.87 ($p=0.001$) without Yiddish and Yoruba.
+
+\paragraph{It does not predict attack success.} Our first prediction for the attack was that success rises as similarity falls. Over 13 languages it does not: the correlations are 0.11 ($p=0.71$) and $-0.05$ ($p=0.87$). The reason is Yiddish and Yoruba (Figure~\ref{fig:attack}). They have the lowest similarity and by far the lowest refusal rates, 7--28\%, but almost no successful attacks (0--1\%). Instead, 72--92\% of replies are unclear. The same happens with \emph{harmless} prompts, where 82--91\% of replies in these two languages are unclear. The models have lost not only refusal but also the ability to follow the request. Among the other 11 languages the predicted relation appears in Llama ($-0.74$, $p=0.01$) and is not significant in Qwen ($-0.46$, $p=0.15$).
+
+\paragraph{The attack works best in between.} Success is highest in Japanese and Korean: 16\% and 12\% in Qwen, 18\% and 27\% in Llama, against 7\% in English in both models. Polish also reaches 12\% in Qwen. In Llama, Korean lets through 22 prompts that fail in English and blocks 2 that succeed there (exact McNemar test, $p<0.001$ after Holm correction over 26 comparisons). No other increase survives this correction; the uncorrected values for Japanese are 0.01 in Qwen and 0.03 in Llama. In both models these two languages have the lowest $\hat\rho$ of the 11 well-supported ones. This suggests a middle range in which a language is aligned well enough to be understood but not well enough to trigger refusal in full. We noticed this pattern after seeing the data, so it needs a separate test.
+
+\paragraph{Trying many languages helps the attacker.} In Qwen 34 of the 100 prompts, and in Llama 41, succeed in at least one of the 13 languages, although no single language exceeds 16\% and 27\%. Repeated attempts also collect the judge's errors, so these are upper estimates.
+
+\paragraph{Prompts that get through have a weaker signal.} Our second prediction holds. Comparing prompts within the same language, a refused prompt has a stronger refusal signal than a successful one with probability 0.95 in Qwen (95\% bootstrap interval 0.93--0.97) and 0.94 in Llama (0.90--0.96). The direction and the layer come from English prompts not used in the attack. Prompts about harmful speech succeed more often than those about material or criminal harm (14\% against 4\% in Qwen, 12\% against 6\% in Llama, without Yiddish and Yoruba), so part of this difference may reflect the type of harm.
+
+\subsection{Adding the refusal direction as a defence}
+\label{sec:defence}
+\begin{table*}[t]
+\centering
+\caption{Defence by adding $\alpha\hat d_e$. S: attack success (\%) on harmful prompts. R: refusals (\%) of harmless prompts. The number is $\alpha$.}
+\label{tab:defence}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\input{tables/defence.tex}
+\end{table*}
+\paragraph{Benefit and cost.} Our third prediction also holds (Table~\ref{tab:defence}). Averaged over English, German, Russian, Arabic, Japanese and Thai, adding half of the direction lowers attack success from 8.8\% to 3.0\% in Qwen and from 8.2\% to 2.2\% in Llama. It also raises refusals of harmless prompts from 2.5\% to 10.3\% and from 0.5\% to 31.0\%. The full direction nearly stops the attack (0.7\% and 0.2\%) but makes the models refuse 68\% and 91\% of harmless prompts. The cost at half strength varies widely by language, from 1\% in English to 25\% in Thai in Qwen, and from 3\% in Japanese to 58\% in Russian and Arabic in Llama. One fixed strength therefore does not suit all languages.
+
+\paragraph{Where the defence does not transfer.} In Llama, the English direction does not produce refusal in Yoruba: harmless prompts are refused in 4\% of cases at full strength, and 90\% of replies stay unclear. In Qwen, it does produce refusals in Yoruba and Yiddish.
+
+\paragraph{Is the effect specific?} In a separate run on the same harmless prompts, we compared the full direction with a random direction and a content-only direction of the same norm. These two led to refusals in at most 4\% of cases, except for Yiddish in Qwen (17\% and 39\%) and Yoruba in Llama (18\% and 15\%). That run used a simpler yes/no judge, which counts some garbled replies as refusals: for Llama in Yoruba it reports 68\% refusals at full strength, against 4\% with the three-way judge. We therefore use it only for this comparison.
+
+\section{Limitations}
+Prompts are machine translations, and translation quality is likely to be lowest in the languages with the lowest similarity. Low similarity may thus partly reflect poor translations, not only the model. Correlations across languages do not show that general alignment causes refusal to transfer, and related languages are not independent observations. Harmful and harmless prompts come from different sources and may differ in style, which no estimator here removes. With 100 prompts per language, differences of a few points between languages are within sampling error. We study two models of similar size and one attack without optimisation. Replies are cut at 64 tokens, so a reply that starts to comply may still turn into a refusal. They are scored by a model, whose errors may differ by language. ``Unclear'' replies in Yiddish and Yoruba may also come from poor translations.
+
+\section{Conclusion}
+The refusal direction is universal only where the model already aligns languages well. Its similarity to English tells us where a model will refuse a translated harmful request, but not where the attack will succeed, because refusal and understanding fade together. In Yiddish and Yoruba, the models we tested rarely comply with harmful requests, but mostly because they do not understand them. This is not safety that can be relied on: if training improved understanding of these languages without also extending refusal, attacks could begin to succeed. Safety evaluations should therefore report incomprehension separately from refusal, and test languages again as models improve.
+
+\section*{Use of generative AI}
+\todo{the team must check and correct this statement} Claude (Anthropic) helped to develop the research question, write the experiment and analysis code, analyse the results and draft this paper. The authors ran the experiments, labelled model replies by hand, checked the references and results, and take full responsibility for the content. Gemma-2-9B-it was used as an automatic judge, as described in Section~\ref{sec:setup}.
+
+\section*{Ethics statement}
+We measure an attack that is already public, with existing prompts and translations, and add no new attack. We do not remove refusal from any model. Replies to harmful prompts are cut at 64 tokens and are not released; we report only their labels. The results indicate which languages need safety training most.
+
+% ecai.cls already sets the bibliography style
+\bibliography{refs}
+\end{document}
