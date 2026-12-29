@@ -1,0 +1,6 @@
+torch>=2.4
+transformers>=4.56
+accelerate
+sentencepiece
+numpy
+matplotlib
